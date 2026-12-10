@@ -1,0 +1,15 @@
+{
+  "name": "ACK Law Firm | ACK & Partners",
+  "short_name": "ACK Law Firm",
+  "description": "Sistem Manajemen Firma Hukum — Solusi Hukum Anda",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0B1A30",
+  "theme_color": "#0B1A30",
+  "orientation": "portrait-primary",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
