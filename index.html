@@ -1052,8 +1052,11 @@
       return `
         <div class="space-y-6">
           <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
-            <div class="px-5 py-4 border-b border-slate-200">
-              <h3 class="font-semibold text-navy-900">Tim Advokat &amp; Staf ACK &amp; Partners (${db.lawyers.length})</h3>
+            <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <h3 class="font-semibold text-navy-900">Tim Advokat &amp; Staf ACK Law Firm | ACK &amp; Partners (${db.lawyers.length})</h3>
+              <button type="button" onclick="openAddLawyerModal()" class="inline-flex items-center gap-1 px-3 py-1.5 bg-navy-700 hover:bg-navy-800 text-white text-xs font-medium rounded-lg">
+                <i data-lucide="user-plus" class="w-3.5 h-3.5"></i> Tambah Tim
+              </button>
             </div>
             <div class="overflow-x-auto">
               <table class="w-full text-sm text-left">
@@ -1064,6 +1067,7 @@
                     <th class="px-4 py-3">Spesialisasi</th>
                     <th class="px-4 py-3 text-right">Tarif / Jam</th>
                     <th class="px-4 py-3 text-right">Jam Billable</th>
+                    <th class="px-4 py-3 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -1080,8 +1084,16 @@
                           <div class="text-xs text-slate-500">${esc(l.title)}</div>
                         </td>
                         <td class="px-4 py-3 text-xs text-slate-600">${esc(l.spec)}</td>
-                        <td class="px-4 py-3 text-right font-medium whitespace-nowrap">${l.rate ? fmtIDR(l.rate) : '-'}</td>
+                        <td class="px-4 py-3 text-right font-medium whitespace-nowrap">
+                          <button type="button" onclick="openEditLawyerModal(${l.id})" class="inline-flex items-center gap-1 text-navy-700 hover:text-navy-900 hover:underline" title="Klik untuk edit tarif &amp; data tim">
+                            ${l.rate ? fmtIDR(l.rate) : 'Rp 0'} <i data-lucide="pencil" class="w-3 h-3 text-slate-400"></i>
+                          </button>
+                        </td>
                         <td class="px-4 py-3 text-right font-semibold text-navy-700 whitespace-nowrap">${(mins / 60).toFixed(1)} jam</td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap">
+                          <button type="button" onclick="openEditLawyerModal(${l.id})" class="p-1.5 rounded text-navy-700 hover:bg-navy-50" title="Edit Tim &amp; Tarif"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                          <button type="button" onclick="confirmDeleteRecord('lawyers', ${l.id}, '${esc(l.name)}')" class="p-1.5 rounded text-rose-600 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                        </td>
                       </tr>
                     `;
                   }).join('')}
@@ -1766,7 +1778,99 @@
       });
     }
 
+    function openAddLawyerModal() {
+      const nextNum = Math.max(0, ...db.lawyers.map(l => l.id)) + 1;
+      const defaultCode = `ACK-EMP-${String(nextNum).padStart(3, '0')}`;
+      openModal('Tambah Anggota Tim &amp; Tarif Advokat', `
+        <form id="addLawyerForm" class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="block text-xs font-medium mb-1">Kode Staf</label><input name="code" value="${defaultCode}" required class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+            <div><label class="block text-xs font-medium mb-1">NIA PERADI</label><input name="nia" placeholder="22.09145 atau -" value="-" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+          </div>
+          <div><label class="block text-xs font-medium mb-1">Nama Lengkap &amp; Gelar</label><input name="name" required placeholder="Contoh: Budi Santoso, S.H., M.H." class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="block text-xs font-medium mb-1">Jabatan / Peran</label><input name="title" required placeholder="Senior Associate / Partner / Paralegal" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+            <div><label class="block text-xs font-medium mb-1">Tarif / Jam (Rp)</label><input name="rate" type="number" min="0" step="50000" value="2500000" required class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+          </div>
+          <div><label class="block text-xs font-medium mb-1">Spesialisasi</label><input name="spec" required placeholder="Litigasi Perdata, Korporasi, HKI..." class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="block text-xs font-medium mb-1">No. Telepon / WA</label><input name="phone" placeholder="+62-812-xxxx-xxxx" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+            <div><label class="block text-xs font-medium mb-1">Target Jam / Bulan</label><input name="targetHrs" type="number" min="0" value="140" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg border border-slate-300">Batal</button>
+            <button type="submit" class="px-4 py-2 rounded-lg bg-navy-700 text-white font-medium">Simpan Anggota Tim</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('addLawyerForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        const nextId = Math.max(0, ...db.lawyers.map(l => l.id)) + 1;
+        const newLawyer = {
+          id: nextId,
+          code: fd.get('code').trim(),
+          name: fd.get('name').trim(),
+          title: fd.get('title').trim(),
+          nia: (fd.get('nia') || '-').trim(),
+          spec: fd.get('spec').trim(),
+          phone: (fd.get('phone') || '-').trim(),
+          rate: Number(fd.get('rate')) || 0,
+          targetHrs: Number(fd.get('targetHrs')) || 140,
+          status: 'active'
+        };
+        db.lawyers.push(newLawyer);
+        appendToSheet('lawyers', [newLawyer.id, newLawyer.code, newLawyer.name, newLawyer.title, newLawyer.nia, newLawyer.spec, newLawyer.phone, newLawyer.rate, newLawyer.targetHrs, newLawyer.status]);
+        saveState(); closeModal(); render(); showToast(`Tim "${newLawyer.name}" ditambahkan dengan tarif ${fmtIDR(newLawyer.rate)}/jam`);
+      });
+    }
+
+    function openEditLawyerModal(id) {
+      const l = db.lawyers.find(x => x.id === id);
+      if (!l) return;
+      openModal(`Edit Tim &amp; Tarif — ${l.code}`, `
+        <form id="editLawyerForm" class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="block text-xs font-medium mb-1">Kode Staf</label><input name="code" value="${esc(l.code)}" required class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+            <div><label class="block text-xs font-medium mb-1">NIA PERADI</label><input name="nia" value="${esc(l.nia)}" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+          </div>
+          <div><label class="block text-xs font-medium mb-1">Nama Lengkap &amp; Gelar</label><input name="name" value="${esc(l.name)}" required class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="block text-xs font-medium mb-1">Jabatan / Peran</label><input name="title" value="${esc(l.title)}" required class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+            <div><label class="block text-xs font-medium mb-1">Tarif / Jam (Rp)</label><input name="rate" type="number" min="0" step="50000" value="${Number(l.rate || 0)}" required class="w-full border border-slate-300 rounded-lg px-3 py-2 font-semibold text-navy-900" /></div>
+          </div>
+          <div><label class="block text-xs font-medium mb-1">Spesialisasi</label><input name="spec" value="${esc(l.spec)}" required class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="block text-xs font-medium mb-1">No. Telepon / WA</label><input name="phone" value="${esc(l.phone || '')}" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+            <div><label class="block text-xs font-medium mb-1">Target Jam / Bulan</label><input name="targetHrs" type="number" min="0" value="${Number(l.targetHrs || 140)}" class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg border border-slate-300">Batal</button>
+            <button type="submit" class="px-4 py-2 rounded-lg bg-navy-700 text-white font-medium">Simpan Perubahan</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('editLawyerForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        l.code = fd.get('code').trim();
+        l.nia = (fd.get('nia') || '-').trim();
+        l.name = fd.get('name').trim();
+        l.title = fd.get('title').trim();
+        l.rate = Number(fd.get('rate')) || 0;
+        l.spec = fd.get('spec').trim();
+        l.phone = (fd.get('phone') || '-').trim();
+        l.targetHrs = Number(fd.get('targetHrs')) || 140;
+        if (typeof updateToSheet === 'function') {
+          updateToSheet('lawyers', l.id, [l.id, l.code, l.name, l.title, l.nia, l.spec, l.phone, l.rate, l.targetHrs, l.status || 'active']);
+        }
+        saveState(); closeModal(); render(); showToast(`Tarif &amp; data ${l.name} diperbarui (${fmtIDR(l.rate)}/jam)`);
+      });
+    }
+
     function openAddTimeModal() {
+      const activeLawyers = db.lawyers.filter(l => l.status !== 'inactive');
+      const firstRate = activeLawyers.length ? Number(activeLawyers[0].rate || 0) : 0;
       openModal('Catat Jam Kerja Advokat (Time Entry)', `
         <form id="addTimeForm" class="space-y-3">
           <div><label class="block text-xs font-medium mb-1">Perkara</label>
@@ -1776,14 +1880,17 @@
           </div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div><label class="block text-xs font-medium mb-1">Advokat / Paralegal</label>
-              <select name="staffId" class="w-full border border-slate-300 rounded-lg px-3 py-2">
-                ${db.lawyers.filter(l => l.rate > 0).map(l => `<option value="${l.id}">${esc(l.name.split(',')[0])} (${fmtIDR(l.rate)}/jam)</option>`).join('')}
+              <select id="timeStaffSelect" name="staffId" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                ${activeLawyers.map(l => `<option value="${l.id}">${esc(l.name.split(',')[0])} — ${esc(l.title)} (${l.rate > 0 ? fmtIDR(l.rate) + '/jam' : 'Rp 0'})</option>`).join('')}
               </select>
+            </div>
+            <div><label class="block text-xs font-medium mb-1">Tarif / Jam (Rp) <span class="text-[10px] text-slate-400">(Bisa Diedit)</span></label>
+              <input id="timeRateInput" name="rate" type="number" min="0" step="50000" value="${firstRate}" required class="w-full border border-slate-300 rounded-lg px-3 py-2 font-semibold text-navy-900" />
             </div>
             <div><label class="block text-xs font-medium mb-1">Durasi (Menit)</label><input name="durationMins" type="number" min="15" step="15" value="60" required class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
             <div><label class="block text-xs font-medium mb-1">Tanggal Kerja</label><input name="workDate" type="date" value="2026-12-10" required class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
-            <div><label class="block text-xs font-medium mb-1">Kode Aktivitas</label><input name="activityCode" value="L210" required class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
           </div>
+          <div><label class="block text-xs font-medium mb-1">Kode Aktivitas</label><input name="activityCode" value="L210" required class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
           <div><label class="block text-xs font-medium mb-1">Uraian Pekerjaan</label><textarea name="description" rows="2" required class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="Penyusunan dokumen hukum / riset / menghadiri sidang..."></textarea></div>
           <label class="inline-flex items-center gap-2 text-xs font-medium"><input type="checkbox" name="isBillable" checked class="rounded" /> Dapat ditagihkan ke klien (Billable)</label>
           <div class="flex justify-end gap-2 pt-2">
@@ -1792,17 +1899,22 @@
           </div>
         </form>
       `);
+      document.getElementById('timeStaffSelect').addEventListener('change', ev => {
+        const chosen = getLawyer(ev.target.value);
+        document.getElementById('timeRateInput').value = Number(chosen.rate || 0);
+      });
       document.getElementById('addTimeForm').addEventListener('submit', e => {
         e.preventDefault();
         const fd = new FormData(e.target);
         const staff = getLawyer(fd.get('staffId'));
         const isBillable = fd.get('isBillable') === 'on';
+        const customRate = Number(fd.get('rate')) || 0;
         const nextId = Math.max(0, ...db.timeEntries.map(t => t.id)) + 1;
         db.timeEntries.push({
           id: nextId, matterId: Number(fd.get('matterId')), staffId: staff.id,
           workDate: fd.get('workDate'), durationMins: Number(fd.get('durationMins')),
           activityCode: fd.get('activityCode'), description: fd.get('description'),
-          rate: staff.rate, isBillable, status: isBillable ? 'unbilled' : 'written_off'
+          rate: customRate, isBillable, status: isBillable ? 'unbilled' : 'written_off'
         });
         const newTe = db.timeEntries[db.timeEntries.length - 1];
         appendToSheet('timeEntries', [newTe.id, newTe.matterId, newTe.staffId, newTe.workDate, newTe.durationMins, newTe.activityCode, newTe.description, newTe.rate, newTe.isBillable ? 1 : 0, newTe.status]);
@@ -2673,4 +2785,4 @@ function doPost(e) {
     });
   </script>
 </body>
-</html>
+          </html>
