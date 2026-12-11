@@ -781,17 +781,22 @@
                     <th class="px-4 py-3">Pemeriksa</th>
                     <th class="px-4 py-3">Hasil</th>
                     <th class="px-4 py-3">Catatan</th>
+                    <th class="px-4 py-3 text-right">Aksi</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
                   ${db.conflicts.map(cf => `
-                    <tr>
+                    <tr class="hover:bg-slate-50">
                       <td class="px-4 py-3 text-xs whitespace-nowrap">${esc(cf.date)}</td>
                       <td class="px-4 py-3 font-medium">${esc(getClient(cf.clientId).name)}</td>
                       <td class="px-4 py-3 text-slate-700">${esc(cf.opposingParty)}</td>
                       <td class="px-4 py-3 text-xs text-slate-600">${esc(getLawyer(cf.checkedById).name.split(',')[0])}</td>
                       <td class="px-4 py-3">${statusBadge(cf.result)}</td>
                       <td class="px-4 py-3 text-xs text-slate-500">${esc(cf.notes)}</td>
+                      <td class="px-4 py-3 text-right whitespace-nowrap">
+                        <button type="button" onclick="openEditConflictModal(${cf.id})" class="p-1.5 rounded text-navy-700 hover:bg-navy-50" title="Edit"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                        <button type="button" onclick="confirmDeleteRecord('conflicts', ${cf.id}, '${esc(getClient(cf.clientId).name + ' vs ' + cf.opposingParty)}')" class="p-1.5 rounded text-rose-600 hover:bg-rose-50" title="Hapus"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                      </td>
                     </tr>
                   `).join('')}
                 </tbody>
@@ -1552,7 +1557,10 @@
             <div><label class="block text-xs font-medium mb-1">Industri</label><input name="industry" required class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="Teknologi / Manufaktur" /></div>
             <div><label class="block text-xs font-medium mb-1">Email</label><input name="email" type="email" required class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
             <div><label class="block text-xs font-medium mb-1">Telepon</label><input name="phone" required class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="+62-21-..." /></div>
+            <div><label class="block text-xs font-medium mb-1">Kota</label><input name="city" value="Jakarta" required class="w-full border border-slate-300 rounded-lg px-3 py-2" /></div>
+            <div><label class="block text-xs font-medium mb-1">Nominal Retainer / Bln (Rp)</label><input name="retainerFee" type="number" min="0" step="100000" value="0" class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="0 jika non-retainer" /></div>
           </div>
+          <p class="text-[11px] text-slate-500">Isi <b>0</b> pada Nominal Retainer jika klien bukan klien retainer bulanan.</p>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700">Batal</button>
             <button type="submit" class="px-4 py-2 rounded-lg bg-navy-700 text-white font-medium">Simpan Klien</button>
@@ -1563,6 +1571,7 @@
         e.preventDefault();
         const fd = new FormData(e.target);
         const nextId = Math.max(0, ...db.clients.map(c => c.id)) + 1;
+        const retainerFee = Math.max(0, Number(fd.get('retainerFee')) || 0);
         db.clients.push({
           id: nextId,
           code: `CL-2026-00${nextId}`,
@@ -1572,9 +1581,9 @@
           industry: fd.get('industry'),
           email: fd.get('email'),
           phone: fd.get('phone'),
-          city: 'Jakarta',
-          isRetainer: false,
-          retainerFee: 0,
+          city: (fd.get('city') || 'Jakarta').trim(),
+          isRetainer: retainerFee > 0,
+          retainerFee: retainerFee,
           status: 'active'
         });
         const newClient = db.clients[db.clients.length - 1];
@@ -2501,6 +2510,11 @@ function doPost(e) {
                 ${['active','prospect','inactive'].map(st => `<option value="${st}" ${c.status===st?'selected':''}>${st}</option>`).join('')}
               </select>
             </div>
+            <div class="sm:col-span-2">
+              <label class="block text-xs font-medium mb-1">Nominal Retainer / Bln (Rp)</label>
+              <input name="retainerFee" type="number" min="0" step="100000" value="${Number(c.retainerFee) || 0}" class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="0 jika non-retainer" />
+              <p class="text-[11px] text-slate-500 mt-1">Isi <b>0</b> jika klien bukan klien retainer bulanan.</p>
+            </div>
           </div>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg border border-slate-300">Batal</button>
@@ -2511,9 +2525,72 @@ function doPost(e) {
       document.getElementById('editClientForm').addEventListener('submit', e => {
         e.preventDefault();
         const fd = new FormData(e.target);
+        const retainerFee = Math.max(0, Number(fd.get('retainerFee')) || 0);
         c.name = fd.get('name'); c.npwp = fd.get('npwp'); c.email = fd.get('email');
         c.phone = fd.get('phone'); c.city = fd.get('city'); c.status = fd.get('status');
+        c.retainerFee = retainerFee;
+        c.isRetainer = retainerFee > 0;
+        if (typeof updateToSheet === 'function') {
+          updateToSheet('clients', c.id, [c.id, c.code, c.type, c.name, c.npwp, '', c.industry || '', c.email, c.phone, '-', c.city, c.isRetainer ? 1 : 0, c.retainerFee, c.status]);
+        }
         saveState(); closeModal(); render(); showToast('Data klien diperbarui');
+      });
+    }
+
+    function openEditConflictModal(id) {
+      const cf = db.conflicts.find(x => x.id === id);
+      if (!cf) return;
+      openModal('Edit Riwayat Skrining Konflik', `
+        <form id="editConflictForm" class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="block text-xs font-medium mb-1">Klien</label>
+              <select name="clientId" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                ${db.clients.map(c => `<option value="${c.id}" ${c.id === cf.clientId ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div><label class="block text-xs font-medium mb-1">Tanggal Skrining</label>
+              <input name="date" type="date" value="${esc(cf.date)}" required class="w-full border border-slate-300 rounded-lg px-3 py-2" />
+            </div>
+          </div>
+          <div><label class="block text-xs font-medium mb-1">Pihak Lawan</label>
+            <input name="opposingParty" value="${esc(cf.opposingParty)}" required class="w-full border border-slate-300 rounded-lg px-3 py-2" />
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div><label class="block text-xs font-medium mb-1">Pemeriksa</label>
+              <select name="checkedById" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                ${db.lawyers.map(l => `<option value="${l.id}" ${l.id === cf.checkedById ? 'selected' : ''}>${esc(l.name.split(',')[0])}</option>`).join('')}
+              </select>
+            </div>
+            <div><label class="block text-xs font-medium mb-1">Hasil Pemeriksaan</label>
+              <select name="result" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+                <option value="clear" ${cf.result === 'clear' ? 'selected' : ''}>Clear (Bebas Konflik)</option>
+                <option value="potential_conflict" ${cf.result === 'potential_conflict' ? 'selected' : ''}>Potential Conflict</option>
+                <option value="blocked" ${cf.result === 'blocked' ? 'selected' : ''}>Blocked</option>
+              </select>
+            </div>
+          </div>
+          <div><label class="block text-xs font-medium mb-1">Catatan</label>
+            <textarea name="notes" rows="2" class="w-full border border-slate-300 rounded-lg px-3 py-2">${esc(cf.notes || '')}</textarea>
+          </div>
+          <div class="flex justify-end gap-2 pt-2">
+            <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg border border-slate-300">Batal</button>
+            <button type="submit" class="px-4 py-2 rounded-lg bg-navy-700 text-white font-medium">Simpan Perubahan</button>
+          </div>
+        </form>
+      `);
+      document.getElementById('editConflictForm').addEventListener('submit', e => {
+        e.preventDefault();
+        const fd = new FormData(e.target);
+        cf.clientId = Number(fd.get('clientId'));
+        cf.date = fd.get('date');
+        cf.opposingParty = fd.get('opposingParty').trim();
+        cf.checkedById = Number(fd.get('checkedById'));
+        cf.result = fd.get('result');
+        cf.notes = (fd.get('notes') || '').trim() || 'Terverifikasi.';
+        if (typeof updateToSheet === 'function') {
+          updateToSheet('conflicts', cf.id, [cf.id, cf.clientId, cf.opposingParty, cf.relatedParties || '-', cf.checkedById, cf.date, cf.result, cf.notes]);
+        }
+        saveState(); closeModal(); render(); showToast('Riwayat skrining konflik diperbarui');
       });
     }
 
@@ -2785,4 +2862,4 @@ function doPost(e) {
     });
   </script>
 </body>
-          </html>
+  </html>
