@@ -1835,6 +1835,23 @@
             <div><label class="block text-xs font-medium mb-1">Nominal Retainer / Bln (Rp)</label><input name="retainerFee" type="number" min="0" step="100000" value="0" class="w-full border border-slate-300 rounded-lg px-3 py-2" placeholder="0 jika non-retainer" /></div>
           </div>
           <p class="text-[11px] text-slate-500">Isi <b>0</b> pada Nominal Retainer jika klien bukan klien retainer bulanan.</p>
+          <div class="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2.5">
+            <div class="text-xs font-semibold text-navy-900">Pengaturan Akun Login Portal Klien</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium mb-1">Akses Portal Klien</label>
+                <select name="portalEnabled" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-xs">
+                  <option value="1" selected>Aktif (Bisa Login)</option>
+                  <option value="0">Nonaktif</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium mb-1">Kata Sandi Portal Klien</label>
+                <input name="portalPassword" type="text" value="klien2026" required class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-xs font-mono" placeholder="Kata sandi login klien" />
+              </div>
+            </div>
+            <p class="text-[11px] text-slate-500">Klien login di <b>Portal Klien</b> menggunakan <b>Email</b> di atas dan <b>Kata Sandi Portal</b> ini.</p>
+          </div>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg border border-slate-300 text-slate-700">Batal</button>
             <button type="submit" class="px-4 py-2 rounded-lg bg-navy-700 text-white font-medium">Simpan Klien</button>
@@ -1858,6 +1875,8 @@
           city: (fd.get('city') || 'Jakarta').trim(),
           isRetainer: retainerFee > 0,
           retainerFee: retainerFee,
+          portalEnabled: fd.get('portalEnabled') !== '0',
+          portalPassword: (fd.get('portalPassword') || 'klien2026').trim() || 'klien2026',
           status: 'active'
         });
         const newClient = db.clients[db.clients.length - 1];
@@ -2567,12 +2586,19 @@ function doPost(e) {
           nia: r.peradi_nia || '-', spec: r.specialization, phone: r.phone,
           rate: n(r.hourly_rate_idr), targetHrs: n(r.monthly_target_hrs), status: r.status || 'active'
         })),
-        clients: (raw.clients || db.clients).map(r => ({
-          id: n(r.client_id), code: r.client_code, type: r.client_type, name: r.full_name,
-          npwp: r.npwp, industry: r.industry, email: r.email, phone: r.phone, city: r.city,
-          isRetainer: Number(r.is_retainer) === 1 || r.is_retainer === true,
-          retainerFee: n(r.retainer_fee_idr), status: r.status || 'active'
-        })),
+        clients: (raw.clients || db.clients).map(r => {
+          const cid = n(r.client_id);
+          const existing = (db.clients || []).find(x => x.id === cid);
+          return {
+            id: cid, code: r.client_code, type: r.client_type, name: r.full_name,
+            npwp: r.npwp, industry: r.industry, email: r.email, phone: r.phone, city: r.city,
+            isRetainer: Number(r.is_retainer) === 1 || r.is_retainer === true,
+            retainerFee: n(r.retainer_fee_idr),
+            portalEnabled: r.portal_enabled !== undefined ? (Number(r.portal_enabled) === 1 || r.portal_enabled === true || r.portal_enabled === 'true') : (existing ? existing.portalEnabled !== false : true),
+            portalPassword: r.portal_password || (existing && existing.portalPassword) || 'klien2026',
+            status: r.status || 'active'
+          };
+        }),
         conflicts: (raw.conflicts || db.conflicts).map(r => ({
           id: n(r.conflict_id), clientId: n(r.client_id), opposingParty: r.opposing_party,
           relatedParties: r.related_parties || '-', checkedById: n(r.checked_by_staff_id),
@@ -2822,6 +2848,23 @@ function doPost(e) {
               <p class="text-[11px] text-slate-500 mt-1">Isi <b>0</b> jika klien bukan klien retainer bulanan.</p>
             </div>
           </div>
+          <div class="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2.5">
+            <div class="text-xs font-semibold text-navy-900">Pengaturan Akun Login Portal Klien</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium mb-1">Akses Portal Klien</label>
+                <select name="portalEnabled" class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-xs">
+                  <option value="1" ${c.portalEnabled !== false ? 'selected' : ''}>Aktif (Bisa Login)</option>
+                  <option value="0" ${c.portalEnabled === false ? 'selected' : ''}>Nonaktif</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-medium mb-1">Kata Sandi Portal Klien</label>
+                <input name="portalPassword" type="text" value="${esc(c.portalPassword || 'klien2026')}" required class="w-full border border-slate-300 rounded-lg px-3 py-2 bg-white text-xs font-mono" placeholder="Kata sandi login klien" />
+              </div>
+            </div>
+            <p class="text-[11px] text-slate-500">Klien login di <b>Portal Klien</b> memakai email <b>${esc(c.email)}</b> dan kata sandi di atas.</p>
+          </div>
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" onclick="closeModal()" class="px-4 py-2 rounded-lg border border-slate-300">Batal</button>
             <button type="submit" class="px-4 py-2 rounded-lg bg-navy-700 text-white font-medium">Simpan Perubahan</button>
@@ -2836,6 +2879,8 @@ function doPost(e) {
         c.phone = fd.get('phone'); c.city = fd.get('city'); c.status = fd.get('status');
         c.retainerFee = retainerFee;
         c.isRetainer = retainerFee > 0;
+        c.portalEnabled = fd.get('portalEnabled') !== '0';
+        c.portalPassword = (fd.get('portalPassword') || 'klien2026').trim() || 'klien2026';
         if (typeof updateToSheet === 'function') {
           updateToSheet('clients', c.id, [c.id, c.code, c.type, c.name, c.npwp, '', c.industry || '', c.email, c.phone, '-', c.city, c.isRetainer ? 1 : 0, c.retainerFee, c.status]);
         }
