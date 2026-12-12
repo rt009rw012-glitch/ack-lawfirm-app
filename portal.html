@@ -242,6 +242,47 @@
         const rawInternal = localStorage.getItem('ack_partners_db_v2');
         if (!rawInternal) return targetDb;
         const internal = JSON.parse(rawInternal);
+        if (Array.isArray(internal.clients)) {
+          const existingClients = Array.isArray(targetDb.clients) ? targetDb.clients : [];
+          targetDb.clients = internal.clients.map(ic => {
+            const prev = existingClients.find(x => Number(x.id) === Number(ic.id) || String(x.email || '').toLowerCase() === String(ic.email || '').toLowerCase());
+            return {
+              id: Number(ic.id),
+              name: ic.name,
+              email: ic.email,
+              pic: (prev && prev.pic) ? prev.pic : `${ic.name} (${ic.city || 'Klien'})`,
+              portalEnabled: ic.portalEnabled !== undefined ? ic.portalEnabled !== false : (prev ? prev.portalEnabled !== false : true),
+              portalPassword: (ic.portalPassword && String(ic.portalPassword).trim()) ? String(ic.portalPassword).trim() : ((prev && prev.portalPassword) || 'klien2026'),
+              permissions: (prev && prev.permissions) ? prev.permissions : { progress: true, hearings: true, documents: true, expenses: true, billing: true }
+            };
+          });
+        }
+        if (Array.isArray(internal.matters) && Array.isArray(targetDb.matters)) {
+          internal.matters.forEach(im => {
+            const prevM = targetDb.matters.find(x => Number(x.id) === Number(im.id));
+            if (prevM) {
+              prevM.title = im.title || prevM.title;
+              prevM.status = im.status || prevM.status;
+              prevM.clientId = Number(im.clientId || prevM.clientId);
+            } else {
+              targetDb.matters.push({
+                id: Number(im.id),
+                clientId: Number(im.clientId),
+                number: im.number || `ACK-2026-00${im.id}`,
+                title: im.title,
+                forum: im.forum || im.practiceArea || 'Konsultasi & Penanganan Hukum',
+                registerNo: im.registerNo || '-',
+                leadPartner: 'Tim Advokat ACK & Partners',
+                status: im.status || 'active',
+                progressPct: 35,
+                currentStage: 'Penanganan Berjalan',
+                stages: ['Intake', 'Analisis & Dokumen', 'Proses Hukum', 'Finalisasi', 'Selesai'],
+                stageIndex: 1,
+                summary: im.description || 'Perkara aktif sedang ditangani oleh tim advokat ACK Law Firm.'
+              });
+            }
+          });
+        }
         if (Array.isArray(internal.documents)) {
           targetDb.documents = internal.documents.map(d => ({
             id: d.id,
@@ -764,9 +805,21 @@
       const email = document.getElementById('clientEmail').value.trim().toLowerCase();
       const pass = document.getElementById('clientPass').value;
       const err = document.getElementById('clientLoginErr');
-      const found = portalDb.clients.find(c => c.email.toLowerCase() === email);
-      if (!found || pass !== 'klien2026') {
-        err.textContent = 'Email tidak terdaftar atau kata sandi salah (gunakan "klien2026").';
+      syncFromInternalApp(portalDb);
+      const found = portalDb.clients.find(c => String(c.email || '').trim().toLowerCase() === email);
+      if (!found) {
+        err.textContent = 'Email tidak terdaftar di sistem firma hukum.';
+        err.classList.remove('hidden');
+        return;
+      }
+      if (found.portalEnabled === false) {
+        err.textContent = 'Akses Portal Klien untuk akun ini sedang dinonaktifkan oleh firma hukum.';
+        err.classList.remove('hidden');
+        return;
+      }
+      const expectedPass = (found.portalPassword && String(found.portalPassword).trim()) ? String(found.portalPassword).trim() : 'klien2026';
+      if (pass !== expectedPass) {
+        err.textContent = 'Kata sandi salah. Periksa kembali kata sandi akun Portal Klien Anda.';
         err.classList.remove('hidden');
         return;
       }
@@ -1108,4 +1161,4 @@
     if (isStandbyEnabled()) startStandbyWatcher();
   </script>
 </body>
-</html>
+            </html>
