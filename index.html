@@ -10,6 +10,8 @@
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+  <script>window.OneSignalDeferred = window.OneSignalDeferred || [];</script>
   <script>
     if (typeof tailwind !== "undefined") tailwind.config = {
       theme: {
@@ -459,6 +461,64 @@
     }
 
     const STANDBY_KEY = 'ack_standby_mode_v1';
+    const ONESIGNAL_APP_ID_KEY = 'ack_onesignal_app_id_v1';
+
+    function getOneSignalAppId() {
+      try { return localStorage.getItem(ONESIGNAL_APP_ID_KEY) || ''; } catch (e) { return ''; }
+    }
+    function setOneSignalAppId(id) {
+      try {
+        if (id && id.trim()) localStorage.setItem(ONESIGNAL_APP_ID_KEY, id.trim());
+        else localStorage.removeItem(ONESIGNAL_APP_ID_KEY);
+      } catch (e) {}
+    }
+    function initOneSignal() {
+      const appId = getOneSignalAppId();
+      if (!appId || typeof window.OneSignalDeferred === 'undefined') return;
+      window.OneSignalDeferred.push(async function(OneSignal) {
+        try {
+          if (!window._ackOneSignalInited) {
+            await OneSignal.init({
+              appId: appId,
+              serviceWorkerParam: { scope: './' },
+              serviceWorkerPath: 'OneSignalSDKWorker.js',
+              allowLocalhostAsSecureOrigin: true
+            });
+            window._ackOneSignalInited = true;
+          }
+          const user = typeof getCurrentUser === 'function' ? getCurrentUser() : null;
+          if (user && user.email) {
+            await OneSignal.login(user.email.toLowerCase());
+            await OneSignal.User.addTags({ role: 'management', name: user.name || '' });
+          }
+          if (isStandbyEnabled()) {
+            await OneSignal.User.PushSubscription.optIn();
+          }
+          updateNotifUI();
+        } catch (e) {}
+      });
+    }
+    async function sendOneSignalPush(title, message, targetEmails = []) {
+      const appId = getOneSignalAppId();
+      const sheetUrl = typeof getSheetUrl === 'function' ? getSheetUrl() : '';
+      if (!appId || !sheetUrl) return false;
+      try {
+        await fetch(sheetUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify({
+            action: 'push_onesignal',
+            appId: appId,
+            title: title,
+            message: message,
+            targetEmails: targetEmails,
+            url: 'https://rt009rw012-glitch.github.io/ack-lawfirm-app/portal.html'
+          })
+        });
+        return true;
+      } catch (e) { return false; }
+    }
     const NOTIF_LOG_KEY = 'ack_notifications_v1';
     let standbyTimer = null;
 
@@ -571,6 +631,14 @@
         if ('Notification' in window && Notification.permission === 'default') {
           try { await Notification.requestPermission(); } catch (e) {}
         }
+        if (getOneSignalAppId() && typeof window.OneSignalDeferred !== 'undefined') {
+          window.OneSignalDeferred.push(async function(OneSignal) {
+            try {
+              await OneSignal.Notifications.requestPermission();
+              await OneSignal.User.PushSubscription.optIn();
+            } catch (e) {}
+          });
+        }
         startStandbyWatcher();
         updateNotifUI();
         pushNotification('Mode Standby Diaktifkan', 'Aplikasi siap memantau perubahan perkara, jadwal, dokumen & pembayaran.', 'system', true);
@@ -590,6 +658,18 @@
       const active = isStandbyEnabled();
       openModal('Pusat Notifikasi &amp; Mode Standby', `
         <div class="space-y-4">
+          <div class="p-3 bg-sky-50/70 border border-sky-200 rounded-lg space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="font-semibold text-navy-900 text-xs">Push Notification HP (OneSignal — Aktif Saat Aplikasi Tertutup)</div>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold border ${getOneSignalAppId() ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}">${getOneSignalAppId() ? 'App ID Terpasang' : 'Belum Diatur'}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="oneSignalAppIdInput" type="text" value="${esc(getOneSignalAppId())}" placeholder="Tempel OneSignal App ID (mis. xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)" class="flex-1 min-w-[200px] border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+              <button type="button" onclick="setOneSignalAppId(document.getElementById('oneSignalAppIdInput').value); initOneSignal(); showToast('OneSignal App ID disimpan', 'success', true); openNotificationCenter();" class="px-3 py-1.5 rounded-lg bg-navy-700 hover:bg-navy-800 text-white text-xs font-semibold">Simpan App ID</button>
+              <button type="button" onclick="sendOneSignalPush('Tes Push ACK Law Firm', 'Notifikasi pop-up HP dari Manajemen ACK Law Firm berhasil!').then(ok => showToast(ok ? 'Perintah Push HP dikirim via OneSignal!' : 'Isi OneSignal App ID & URL Google Sheet dulu.', ok ? 'success' : 'error', true));" class="px-3 py-1.5 rounded-lg border border-sky-300 bg-white hover:bg-sky-50 text-navy-800 text-xs font-semibold">Tes Push HP</button>
+            </div>
+            <p class="text-[11px] text-slate-600 leading-relaxed">Agar pop-up muncul di HP klien walau aplikasi tertutup: isi <b>OneSignal App ID</b> di sini &amp; di Portal Klien, lalu masukkan <b>REST API Key</b> OneSignal ke Google Apps Script (menu Hubungkan Google Sheet).</p>
+          </div>
           <div class="p-3 bg-slate-50 border border-slate-200 rounded-lg flex flex-wrap items-center justify-between gap-3">
             <div>
               <div class="font-semibold text-navy-900 text-xs">Mode Standby &amp; Notifikasi Real-Time</div>
@@ -633,6 +713,7 @@
       const skipPrefixes = ['Selamat datang', 'Anda telah keluar', 'Menyinkronkan', 'Mode Lokal', 'Kode Apps Script', 'Data JSON', 'Mengunduh'];
       if (!silentNotif && type !== 'error' && !skipPrefixes.some(p => msg.startsWith(p))) {
         pushNotification('Info Perubahan ACK Law Firm', msg, 'update', true);
+        sendOneSignalPush('ACK Law Firm — Pembaruan', msg);
       }
     }
 
@@ -2420,7 +2501,8 @@
       });
     }
 
-    const APPS_SCRIPT_CODE = `const TABS = {
+    const APPS_SCRIPT_CODE = `const ONESIGNAL_REST_API_KEY = 'TEMPEL_REST_API_KEY_ONESIGNAL_DI_SINI';
+const TABS = {
   lawyers: 'Lawyers_Staff', clients: 'Clients', conflicts: 'Conflict_Checks',
   matters: 'Matters', hearings: 'Hearings_Deadlines', tasks: 'Tasks',
   documents: 'Documents', timeEntries: 'Time_Entries', expenses: 'Expenses',
@@ -2442,6 +2524,31 @@ function doGet() {
 }
 function doPost(e) {
   const payload = JSON.parse(e.postData.contents);
+  if (payload.action === 'push_onesignal') {
+    if (!ONESIGNAL_REST_API_KEY || ONESIGNAL_REST_API_KEY.indexOf('TEMPEL_') === 0) {
+      return ContentService.createTextOutput(JSON.stringify({ status: 'skipped', reason: 'API Key belum diisi' })).setMimeType(ContentService.MimeType.JSON);
+    }
+    const body = {
+      app_id: payload.appId,
+      headings: { en: payload.title || 'ACK Law Firm', id: payload.title || 'ACK Law Firm' },
+      contents: { en: payload.message || '', id: payload.message || '' }
+    };
+    if (payload.url) body.url = payload.url;
+    if (Array.isArray(payload.targetEmails) && payload.targetEmails.length > 0) {
+      body.include_aliases = { external_id: payload.targetEmails.map(function(x) { return String(x).toLowerCase(); }) };
+      body.target_channel = 'push';
+    } else {
+      body.included_segments = ['Subscribed Users'];
+    }
+    const resp = UrlFetchApp.fetch('https://api.onesignal.com/notifications', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { Authorization: 'Key ' + ONESIGNAL_REST_API_KEY },
+      payload: JSON.stringify(body),
+      muteHttpExceptions: true
+    });
+    return ContentService.createTextOutput(resp.getContentText()).setMimeType(ContentService.MimeType.JSON);
+  }
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(TABS[payload.tab]);
   if (!sheet) throw new Error('Tab tidak ditemukan');
   sheet.appendRow(payload.row);
@@ -3073,6 +3180,7 @@ function doPost(e) {
     window.addEventListener('DOMContentLoaded', () => {
       updateSyncBadge();
       updateNotifUI();
+    initOneSignal();
       applyAuthUI();
       render();
       if (isStandbyEnabled()) startStandbyWatcher();
