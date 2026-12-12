@@ -9,6 +9,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js" defer></script>
+  <script>window.OneSignalDeferred = window.OneSignalDeferred || [];</script>
   <script>
     if (typeof tailwind !== "undefined") tailwind.config = {
       theme: {
@@ -771,6 +773,7 @@
       err.classList.add('hidden');
       try { localStorage.setItem(PORTAL_AUTH_KEY, JSON.stringify({ id: found.id })); } catch (ex) {}
       renderPortal();
+      initOneSignal();
       showToast(`Selamat datang, ${found.name}`);
     });
 
@@ -851,6 +854,43 @@
     }
 
     const PORTAL_STANDBY_KEY = 'ack_portal_standby_mode_v1';
+    const ONESIGNAL_APP_ID_KEY = 'ack_onesignal_app_id_v1';
+
+    function getOneSignalAppId() {
+      try { return localStorage.getItem(ONESIGNAL_APP_ID_KEY) || ''; } catch (e) { return ''; }
+    }
+    function setOneSignalAppId(id) {
+      try {
+        if (id && id.trim()) localStorage.setItem(ONESIGNAL_APP_ID_KEY, id.trim());
+        else localStorage.removeItem(ONESIGNAL_APP_ID_KEY);
+      } catch (e) {}
+    }
+    function initOneSignal() {
+      const appId = getOneSignalAppId();
+      if (!appId || typeof window.OneSignalDeferred === 'undefined') return;
+      window.OneSignalDeferred.push(async function(OneSignal) {
+        try {
+          if (!window._ackPortalOneSignalInited) {
+            await OneSignal.init({
+              appId: appId,
+              serviceWorkerParam: { scope: './' },
+              serviceWorkerPath: 'OneSignalSDKWorker.js',
+              allowLocalhostAsSecureOrigin: true
+            });
+            window._ackPortalOneSignalInited = true;
+          }
+          const client = typeof getAuthClient === 'function' ? getAuthClient() : null;
+          if (client && client.email) {
+            await OneSignal.login(client.email.toLowerCase());
+            await OneSignal.User.addTags({ role: 'client', client_name: client.name || '' });
+          }
+          if (isStandbyEnabled()) {
+            await OneSignal.User.PushSubscription.optIn();
+          }
+          updateNotifUI();
+        } catch (e) {}
+      });
+    }
     const PORTAL_NOTIF_LOG_KEY = 'ack_portal_notifications_v1';
     let portalStandbyTimer = null;
     let lastPortalSig = '';
@@ -974,6 +1014,14 @@
         if ('Notification' in window && Notification.permission === 'default') {
           try { await Notification.requestPermission(); } catch (e) {}
         }
+        if (getOneSignalAppId() && typeof window.OneSignalDeferred !== 'undefined') {
+          window.OneSignalDeferred.push(async function(OneSignal) {
+            try {
+              await OneSignal.Notifications.requestPermission();
+              await OneSignal.User.PushSubscription.optIn();
+            } catch (e) {}
+          });
+        }
         startStandbyWatcher();
         updateNotifUI();
         pushNotification('Mode Standby Diaktifkan', 'Portal Klien siap memantau pembaruan perkara, jadwal, dokumen & tagihan.', 'system', true);
@@ -993,6 +1041,17 @@
       const active = isStandbyEnabled();
       openModal('Pusat Notifikasi & Mode Standby', `
         <div class="space-y-4">
+          <div class="p-3 bg-sky-50/70 border border-sky-200 rounded-lg space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="font-semibold text-navy-900 text-xs">Push Notification HP (OneSignal — Aktif Saat Aplikasi Tertutup)</div>
+              <span class="px-1.5 py-0.5 rounded text-[10px] font-semibold border ${getOneSignalAppId() ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'}">${getOneSignalAppId() ? 'App ID Terpasang' : 'Belum Diatur'}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <input id="oneSignalAppIdInput" type="text" value="${esc(getOneSignalAppId())}" placeholder="Tempel OneSignal App ID yang sama dengan Aplikasi Internal" class="flex-1 min-w-[200px] border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-white" />
+              <button type="button" onclick="setOneSignalAppId(document.getElementById('oneSignalAppIdInput').value); initOneSignal(); showToast('OneSignal App ID disimpan', 'success', true); openNotificationCenter();" class="px-3 py-1.5 rounded-lg bg-navy-700 hover:bg-navy-800 text-white text-xs font-semibold">Simpan App ID</button>
+            </div>
+            <p class="text-[11px] text-slate-600 leading-relaxed">Aktifkan <b>Mode Standby</b> dan simpan <b>OneSignal App ID</b> agar HP Anda menerima pop-up otomatis dari firma hukum meskipun Portal Klien sedang tertutup.</p>
+          </div>
           <div class="p-3 bg-slate-50 border border-slate-200 rounded-lg flex flex-wrap items-center justify-between gap-3">
             <div>
               <div class="font-semibold text-navy-900 text-xs">Mode Standby &amp; Notifikasi Real-Time</div>
@@ -1045,7 +1104,8 @@
 
     lastPortalSig = computePortalSignature(portalDb);
     updateNotifUI();
+    initOneSignal();
     if (isStandbyEnabled()) startStandbyWatcher();
   </script>
 </body>
-          </html>
+</html>
